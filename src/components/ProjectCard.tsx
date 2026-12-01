@@ -7,6 +7,7 @@ import { useTimer, formatTime, formatMinutes } from "../hooks/useTimer";
 import { posthogClient } from "../posthog";
 import { useApp, useApi } from "../store/context";
 import { splitDescriptions, joinDescriptions } from "../utils/descriptions";
+import { isEntryLockedInList } from "../utils/entry-lock";
 import { Collapsible } from "./Collapsible";
 import {
   parseDurationInput,
@@ -100,6 +101,7 @@ export function usePersistEntry(entry: TimeEntry) {
               id: saved.id,
               description: saved.description,
               minutes: saved.minutes,
+              status: saved.status,
               syncStatus: "synced",
             },
           },
@@ -151,7 +153,8 @@ export function ProjectCard({
 
   const project = state.projects.find((p) => p.id === entry.projectId);
   const taskName = entry.taskId ? state.taskNamesById[entry.taskId] : undefined;
-  const isSubmitted = entry.status === "SUBMITTED" || entry.status === "APPROVED";
+  const now = useNow();
+  const isSubmitted = isEntryLockedInList(entry, state.displayPrefs.autoSubmit, now);
   const isEditable = !isSubmitted && entry.syncStatus !== "pending";
 
   const isThisRunning =
@@ -450,6 +453,7 @@ export function ProjectCard({
           projectId: entry.projectId,
           openingId: entry.openingId,
           taskId: newTaskId,
+          date: entry.date,
         });
         dispatch({
           type: "UPDATE_ENTRY",
@@ -458,6 +462,7 @@ export function ProjectCard({
             updates: {
               projectId: saved.projectId,
               taskId: saved.taskId,
+              status: saved.status,
               syncStatus: "synced",
             },
           },
@@ -524,6 +529,7 @@ export function ProjectCard({
         projectId: entry.projectId,
         openingId: entry.openingId,
         taskId: entry.taskId,
+        date: entry.date,
         minutes: entry.minutes,
         description: entry.description,
       });
@@ -581,7 +587,7 @@ export function ProjectCard({
     }
 
     try {
-      await api.deleteTimeEntry([entry.id]);
+      await api.deleteTimeEntry([entry.id], [entry.date]);
       dispatch({ type: "DELETE_ENTRY", payload: entry.id });
       posthogClient?.capture("time_entry_deleted", { persisted: true });
     } catch (err) {
@@ -591,7 +597,6 @@ export function ProjectCard({
 
   // Quick-open: from a past-day card, start a new entry today with the same
   // project + task. Blocked if that project+task is already tracked today.
-  const now = useNow();
   const todayStr = (() => {
     const n = now;
     return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
