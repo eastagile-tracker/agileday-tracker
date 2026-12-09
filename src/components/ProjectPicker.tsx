@@ -1,6 +1,9 @@
 import { useState, useRef, useEffect, useLayoutEffect, useMemo } from "react";
 
+import { useNow } from "../hooks/useNow";
 import { useApp } from "../store/context";
+import { recentProjects } from "../utils/project-picker";
+import { fmtDate } from "../utils/week";
 
 interface ProjectPickerProps {
   selectedId: string | null;
@@ -97,6 +100,20 @@ export function ProjectPicker({
     }
     return merged;
   }, [search, mySearchResults, myProjects, dayProjects, selected]);
+
+  // Recently tracked projects not already listed above — internal work and
+  // other non-allocated projects the user keeps coming back to. Default view
+  // only: a search already lists every matching project.
+  const today = fmtDate(useNow());
+  const recent = useMemo(() => {
+    if (search.trim()) return [];
+    return recentProjects({
+      projects: state.projects,
+      entries: state.entries,
+      today,
+      excludeIds: new Set(displayProjects.map((p) => p.id)),
+    });
+  }, [search, state.projects, state.entries, today, displayProjects]);
 
   useEffect(() => {
     function handleClick(e: MouseEvent) {
@@ -221,6 +238,40 @@ export function ProjectPicker({
                 )}
               </button>
             ))}
+
+            {/* Recently tracked projects (only shown when not searching) */}
+            {recent.length > 0 && (
+              <>
+                <div className="mt-1 border-t border-divider px-3 py-1.5 pt-2 text-[10px] font-semibold tracking-wide text-text-muted uppercase">
+                  Recent ({recent.length})
+                </div>
+                {recent.map((project) => (
+                  <button
+                    type="button"
+                    key={project.id}
+                    onClick={() => {
+                      onSelect(project.id);
+                      setOpen(false);
+                      setSearch("");
+                    }}
+                    className={`flex w-full cursor-pointer items-center gap-2.5 px-3 py-2.5 text-left text-sm transition-colors hover:bg-bg/70 ${
+                      project.id === selectedId ? "bg-primary/10" : ""
+                    }`}
+                  >
+                    <span
+                      className="h-2.5 w-2.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: project.color }}
+                    />
+                    <span className="flex-1 truncate">{project.name}</span>
+                    {project.customerName && (
+                      <span className="max-w-[40%] shrink-0 truncate text-right text-xs text-text-muted">
+                        {project.customerName}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </>
+            )}
 
             {/* Other projects section (only shown when searching) */}
             {search.trim() && otherSearchResults.length > 0 && (
